@@ -74,4 +74,18 @@ RSpec.describe "Recruiting goals", type: :request do
       expect(totals["previous_12_months"]["expenses"]).to eq(3_500)
     end
   end
+
+  it "reports the same combined projected revenue as the Projections page" do
+    LevelFinishRate.create!(level: "Rookie", finish_rate: 50)
+    LevelFinishRate.create!(level: "Pro", finish_rate: 80)
+    base = { status: "pending", recruited_by: admin }
+    Rep.create!(base.merge(first_name: "A", last_name: "One", email: "a.goals@example.com", level: "Rookie", projected_revenue: 100_000))
+    Rep.create!(base.merge(first_name: "B", last_name: "Two", email: "b.goals@example.com", level: "Pro", projected_revenue: 200_000))
+    Rep.create!(base.merge(first_name: "C", last_name: "Three", email: "c.goals@example.com", level: "Pro", projected_revenue: 900_000, active: false))
+    Rep.create!(base.merge(first_name: "D", last_name: "Four", email: "d.goals@example.com", level: nil, projected_revenue: 700_000))
+
+    get "/recruiting_goals", headers: auth_header(admin)
+
+    expect(response.parsed_body["data"]["current_projected_revenue"]).to eq(210_000)
+  end
 end

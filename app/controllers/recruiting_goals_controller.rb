@@ -60,13 +60,25 @@ class RecruitingGoalsController < ApplicationController
       season_start: goal.season_start,
       season_end: goal.season_end,
       total_weeks: RecruitingGoals::Calendar::WEEKS,
-      current_projected_revenue: Rep.sum(:projected_revenue).to_f,
+      current_projected_revenue: combined_projected_revenue,
       weeks: weeks.map { |week| week_row(week) },
       totals: {
         previous_30_days: period_total(weeks, goal, Date.current - 30.days, Date.current),
         previous_12_months: period_total(weeks, goal, Date.current - 12.months, Date.current),
       },
     }
+  end
+
+  # Matches "Combined projected revenue" on the Projections page: active reps
+  # at each level, projected revenue multiplied by that level's finish rate.
+  def combined_projected_revenue
+    rates = LevelFinishRate.where(level: User::LEVELS).index_by(&:level)
+    Rep.includes(:user).where(active: true).sum do |rep|
+      rate = rates[rep.level]&.finish_rate
+      next 0 if rep.projected_revenue.blank? || rate.blank?
+
+      (rep.projected_revenue * rate / 100).round(2)
+    end.to_f
   end
 
   def week_row week
