@@ -45,6 +45,17 @@ RSpec.describe Docusign::RefreshStatuses do
     expect(addendum_delivery.reload.status).to eq("completed")
   end
 
+  it "updates the records the caller already loaded, so the page shows the new status right away" do
+    client = instance_double(Docusign::Client, envelope_statuses: [{ "envelopeId" => "env-1", "status" => "completed" }])
+    allow(Docusign::Client).to receive(:new).and_return(client)
+    loaded = DocumentDelivery.where(rep: rep).to_a
+
+    described_class.call deliveries: loaded
+
+    expect(loaded.map(&:status)).to all(eq("completed"))
+    expect(loaded.none?(&:changed?)).to be(true)
+  end
+
   it "leaves an open envelope as sent" do
     client = instance_double(
       Docusign::Client,

@@ -25,6 +25,7 @@ module Docusign
       pending.group_by(&:docusign_envelope_id).each_key do |envelope_id|
         apply_envelope envelope_id, by_id[envelope_id]
       end
+      sync_loaded pending
     rescue Client::Error => error
       Rails.logger.warn "DocuSign status refresh failed: #{error.message}"
     end
@@ -35,6 +36,20 @@ module Docusign
 
     def refreshable? delivery
       delivery.docusign_envelope_id.present? && OPEN.include?(delivery.status)
+    end
+
+    # ApplyStatus saves through its own query, so the records the caller already
+    # loaded still hold the old status. Copy the saved values back onto them so
+    # the response reflects DocuSign on this request, not the next one.
+    def sync_loaded pending
+      saved = DocumentDelivery.where(id: pending.map(&:id)).pluck(:id, :status, :error_message).index_by(&:first)
+      pending.each do |delivery|
+        _id, status, error_message = saved[delivery.id]
+        next if status.nil? || status == delivery.status
+
+        delivery.assign_attributes status: status, error_message: error_message
+        delivery.clear_changes_information
+      end
     end
 
     def apply_envelope envelope_id, row
